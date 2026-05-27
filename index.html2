@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>App Chấm Điểm Phát Âm Tiếng Anh (US)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+        }
+        h2 { color: #333; margin-bottom: 20px; }
+        .sentence-box {
+            font-size: 22px;
+            font-weight: bold;
+            color: #007bff;
+            margin: 20px 0;
+            padding: 15px;
+            background-color: #e9ecef;
+            border-radius: 8px;
+        }
+        button {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            font-size: 16px;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+        button:hover { background-color: #218838; }
+        button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        button.recording { background-color: #dc3545; animation: pulse 1.5s infinite; }
+        
+        .result-section { margin-top: 25px; text-align: left; }
+        .score {
+            font-size: 26px;
+            font-weight: bold;
+            text-align: center;
+            margin: 10px 0;
+        }
+        .transcript {
+            background: #f8f9fa;
+            padding: 10px;
+            border-left: 4px solid #17a2b8;
+            font-style: italic;
+            margin-top: 5px;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Phát Âm Chuẩn Anh - Mỹ</h2>
+    <p>Hãy bấm nút và đọc to câu tiếng Anh dưới đây:</p>
+    
+    <div class="sentence-box" id="targetSentence">Beautiful weather we are having today.</div>
+    
+    <button id="btnListen">Bắt đầu nói</button>
+
+    <div class="result-section">
+        <div class="score" id="scoreResult">Điểm số: --%</div>
+        <p><strong>Máy nghe được:</strong></p>
+        <div class="transcript" id="transcriptResult">Chưa có dữ liệu...</div>
+    </div>
+</div>
+
+<script>
+    const targetSentence = document.getElementById('targetSentence').innerText;
+    const btnListen = document.getElementById('btnListen');
+    const scoreResult = document.getElementById('scoreResult');
+    const transcriptResult = document.getElementById('transcriptResult');
+
+    // Kiểm tra tính tương thích của trình duyệt
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    
+    if (!SpeechRecognition) {
+        alert("Trình duyệt của bạn không hỗ trợ Web Speech API. Hãy mở bằng Google Chrome bản mới nhất!");
+    } else {
+        const recognition = new SpeechRecognition();
+        
+        // Cấu hình nhận diện giọng chuẩn Anh - Mỹ (en-US)
+        recognition.lang = 'en-US'; 
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+
+        // Xử lý sự kiện bấm nút kích hoạt Micro
+        btnListen.addEventListener('click', () => {
+            recognition.start();
+            btnListen.innerText = "Đang lắng nghe... Nói đi bạn!";
+            btnListen.classList.add('recording');
+            btnListen.disabled = true;
+        });
+
+        // Xử lý khi nhận được kết quả trả về từ Google
+        recognition.onresult = (event) => {
+            const spokenText = event.results[0][0].transcript;
+            transcriptResult.innerText = `"${spokenText}"`;
+
+            // Tính điểm dựa trên thuật toán so sánh chuỗi kí tự
+            const score = calculateSimilarity(targetSentence, spokenText);
+            
+            // Cập nhật điểm số và đổi màu chữ trực quan
+            scoreResult.innerText = `Điểm số: ${score}%`;
+            if(score >= 85) scoreResult.style.color = '#28a745';      // Xanh lá: Xuất sắc
+            else if(score >= 60) scoreResult.style.color = '#ffc107'; // Vàng: Tạm ổn
+            else scoreResult.style.color = '#dc3545';                 // Đỏ: Sai nhiều
+        };
+
+        // Kết thúc quá trình nhận diện
+        recognition.onspeechend = () => {
+            resetButton();
+            recognition.stop();
+        };
+
+        // Xử lý lỗi gặp phải (không mở mic, không nói gì,...)
+        recognition.onerror = (event) => {
+            console.error(event.error);
+            transcriptResult.innerText = "Lỗi nhận diện hoặc không nghe thấy gì. Hãy thử lại!";
+            resetButton();
+        };
+    }
+
+    function resetButton() {
+        btnListen.innerText = "Bắt đầu nói";
+        btnListen.classList.remove('recording');
+        btnListen.disabled = false;
+    }
+
+    // Thuật toán Levenshtein Distance để chấm điểm % trùng khớp giữa 2 chuỗi văn bản
+    function calculateSimilarity(str1, str2) {
+        // Chuẩn hóa chuỗi: Chuyển về chữ thường, loại bỏ các dấu câu cơ bản (. , ! ?)
+        const s1 = str1.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"").trim();
+        const s2 = str2.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"").trim();
+        
+        if (s1 === s2) return 100;
+        if (s1.length === 0 || s2.length === 0) return 0;
+
+        const track = Array(s2.length + 1).fill(null).map(() => Array(s1.length + 1).fill(null));
+        for (let i = 0; i <= s1.length; i += 1) track[0][i] = i;
+        for (let j = 0; j <= s2.length; j += 1) track[j][0] = j;
+
+        for (let j = 1; j <= s2.length; j += 1) {
+            for (let i = 1; i <= s1.length; i += 1) {
+                const indicator = s1[i - 1] === s2[j - 1] ? 0 : 1;
+                track[j][i] = Math.min(
+                    track[j][i - 1] + 1, // Xóa ký tự
+                    track[j - 1][i] + 1, // Chèn ký tự
+                    track[j - 1][i - 1] + indicator // Thay thế ký tự
+                );
+            }
+        }
+        
+        const distance = track[s2.length][s1.length];
+        const maxLength = Math.max(s1.length, s2.length);
+        
+        // Quy đổi ra tỷ lệ phần trăm chính xác
+        const similarityPercentage = ((maxLength - distance) / maxLength) * 100;
+        return Math.round(similarityPercentage);
+    }
+</script>
+
+</body>
+</html>
